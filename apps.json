@@ -2,7 +2,7 @@
   {
     "id": "engword",
     "name": "영어 단어",
-    "desc": "단어 시험",
+    "desc": "영어 단어 탐험대",
     "icon": "🔤",
     "path": "engword/",
     "color": "#4f8cff"
