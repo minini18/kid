@@ -1,0 +1,19 @@
+[
+  {
+    "id": "engword",
+    "name": "영어 단어",
+    "desc": "단어 시험",
+    "icon": "🔤",
+    "path": "engword/",
+    "color": "#4f8cff"
+  },
+  {
+    "id": "listentest",
+    "name": "듣기 시험",
+    "desc": "듣고 맞히기",
+    "icon": "🎧",
+    "path": "listentest/",
+    "color": "#ff9f43",
+    "soon": true
+  }
+]

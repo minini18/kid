@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>우리 아들 공부방</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <meta name="theme-color" content="#fdf8f0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="공부방" />
+  <link rel="stylesheet" href="shared/style.css" />
+  <style>
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 16px;
+    }
+    .app {
+      position: relative;
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 22px 12px 18px;
+      text-align: center;
+      text-decoration: none;
+      color: inherit;
+      border-top: 6px solid var(--c, var(--primary));
+      transition: transform 0.1s;
+    }
+    .app:active { transform: scale(0.96); }
+    .app .icon { font-size: 56px; line-height: 1; }
+    .app .name { font-size: 1.2rem; font-weight: 800; margin-top: 12px; }
+    .app .desc { font-size: 0.9rem; color: var(--muted); margin-top: 4px; }
+    .app.soon { opacity: 0.45; pointer-events: none; }
+    .app.soon::after {
+      content: "준비 중";
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      font-size: 0.7rem;
+      background: #eee;
+      border-radius: 999px;
+      padding: 2px 8px;
+    }
+    .msg { text-align: center; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>📚 우리 아들 공부방</h1>
+    <div id="apps" class="grid"></div>
+    <p id="msg" class="msg"></p>
+  </main>
+
+  <script>
+    fetch("apps.json", { cache: "no-cache" })
+      .then((r) => r.json())
+      .then((apps) => {
+        const box = document.getElementById("apps");
+        for (const a of apps) {
+          const el = document.createElement("a");
+          el.className = "app" + (a.soon ? " soon" : "");
+          el.href = a.path;
+          el.style.setProperty("--c", a.color || "");
+          el.innerHTML =
+            '<div class="icon"></div><div class="name"></div><div class="desc"></div>';
+          el.querySelector(".icon").textContent = a.icon || "📘";
+          el.querySelector(".name").textContent = a.name;
+          el.querySelector(".desc").textContent = a.desc || "";
+          box.appendChild(el);
+        }
+      })
+      .catch(() => {
+        document.getElementById("msg").textContent = "앱 목록을 불러오지 못했어요.";
+      });
+  </script>
+</body>
+</html>
