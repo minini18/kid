@@ -258,3 +258,14 @@
 }
 .story-btn.rest { opacity: 0.55; cursor: default; }
 .story-btn.rest.done { opacity: 0.8; }
+
+/* ===== 읽어 주는 동안 누르기 금지 ===== */
+body.busy #app,
+body.busy .home-link { pointer-events: none; }
+body.busy .choice,
+body.busy .btn,
+body.busy .icon-btn,
+body.busy .story-btn,
+body.busy .lv { opacity: 0.45; }
+body.busy .play,
+body.busy .qcard .say { opacity: 1; }

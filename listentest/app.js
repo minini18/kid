@@ -12,7 +12,7 @@ let pool = {};   // 질문 종류별 정답 모음 (오답 보기 만들 때 사
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const noDot = (s) => s.replace(/[.。]\s*$/, '');
-const settings = () => ({ rate: 0.85, choices: 4, daily: 1, showText: false, unlockAll: false, ...store.get('settings', {}) });
+const settings = () => ({ rate: 0.85, choices: 4, daily: 1, showText: false, shuffleQ: true, unlockAll: false, ...store.get('settings', {}) });
 
 /* 하루에 새로 열 수 있는 레벨 수 (설정 daily: 0이면 제한 없음)
  * 레벨을 처음 끝낸 날을 기록해 두고, 오늘 끝낸 레벨이 daily개가 되면 다음 레벨은 내일 열린다.
@@ -27,8 +27,15 @@ const newToday = (prog) => Object.values(prog).filter((p) => p.first === today()
 const saveSettings = (s) => store.set('settings', s);
 const progress = () => store.get('progress', {}); // { "1": { stars, best, total } }
 
+/* 읽어 주는 동안에는 화면을 눌러도 아무 일도 없게 잠근다 (끝나면 풀림) */
+let sayToken = null;
 function say(text) {
-  return KidTTS.speak(text, { lang: 'ko-KR', rate: settings().rate });
+  const token = {};
+  sayToken = token;
+  document.body.classList.add('busy');
+  return KidTTS.speak(text, { lang: 'ko-KR', rate: settings().rate }).then(() => {
+    if (sayToken === token) document.body.classList.remove('busy');
+  });
 }
 
 /* 효과음 (기기 안에서 바로 만든 소리) */
@@ -241,7 +248,8 @@ function showStoryPicker(lvIdx) {
 
 function startStory(si) {
   const st = levels[run.lvIdx].stories[si];
-  run = { lvIdx: run.lvIdx, si, qi: 0, firstTry: 0, total: st.qs.length, tries: 0, missed: new Set() };
+  const order = st.qs.map((_, i) => i);
+  run = { lvIdx: run.lvIdx, si, qi: 0, order: settings().shuffleQ ? shuffle(order) : order, firstTry: 0, total: st.qs.length, tries: 0, missed: new Set() };
   showListen();
 }
 
@@ -298,7 +306,8 @@ let listenToken = null;
 /* 2단계: 질문 */
 function showQuestion() {
   const st = curStory();
-  const qu = st.qs[run.qi];
+  const qn = run.order[run.qi]; // 섞인 순서에서 지금 질문의 원래 번호
+  const qu = st.qs[qn];
   const choices = makeChoices(st, qu);
   run.tries = 0;
 
@@ -340,7 +349,7 @@ function showQuestion() {
         btn.classList.add('wrong');
         btn.querySelector('.mark').textContent = '✗';
         sfxBad();
-        run.missed.add(run.qi);
+        run.missed.add(qn);
         if (run.tries >= 2) {
           // 두 번 틀리면 정답을 보여 주고 넘어간다
           box.classList.add('locked');
@@ -460,6 +469,7 @@ function showSettings() {
       <div class="row"><div>하루에 새로 열 레벨<small>오늘 끝낸 새 레벨 ${newToday(progress())}개</small></div>${seg('daily', [[1, '1개'], [2, '2개'], [0, '제한 없음']])}</div>
       <div class="row"><div>오늘 한 레벨 더<small>다음 레벨을 오늘 바로 열어요</small></div><button class="btn ghost" id="again">🔓 열기</button></div>
       <div class="row"><div>보기 개수<small>질문마다 고를 답의 개수</small></div>${seg('choices', [[3, '3개'], [4, '4개'], [5, '5개']])}</div>
+      <div class="row"><div>질문 순서 섞기<small>이야기마다 질문이 나오는 순서를 바꿔요</small></div>${seg('shuffleQ', [[false, '끄기'], [true, '켜기']])}</div>
       <div class="row"><div>이야기 글자 보기<small>듣기 화면에 이야기를 글로도 보여줘요</small></div>${seg('showText', [[false, '끄기'], [true, '켜기']])}</div>
       <div class="row"><div>모든 레벨 열기<small>앞 레벨을 안 해도 고를 수 있어요</small></div>${seg('unlockAll', [[false, '끄기'], [true, '켜기']])}</div>
       <div class="row"><div>소리 확인</div><button class="btn ghost" id="test">🔊 들어 보기</button></div>
