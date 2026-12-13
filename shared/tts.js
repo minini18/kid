@@ -7,6 +7,7 @@
 (function () {
   const synth = window.speechSynthesis;
   let voices = [];
+  let finishCurrent = null; // 지금 읽는 문장을 '끝남'으로 처리하는 함수
 
   function loadVoices() {
     voices = synth ? synth.getVoices() : [];
@@ -28,11 +29,13 @@
   function speak(text, opts = {}) {
     if (!synth) return Promise.resolve();
     const { lang = "en-US", rate = 0.9, pitch = 1 } = opts;
-    synth.cancel();
+    stop();
     return new Promise((resolve) => {
       // 기기에 따라 끝났다는 신호가 안 올 때가 있어서, 충분한 시간이 지나면 끝난 것으로 본다
-      const timer = setTimeout(resolve, Math.max(3000, (text.length * 300) / rate));
-      const done = () => { clearTimeout(timer); resolve(); };
+      let timer;
+      const done = () => { clearTimeout(timer); if (finishCurrent === done) finishCurrent = null; resolve(); };
+      timer = setTimeout(done, Math.max(3000, (text.length * 300) / rate));
+      finishCurrent = done;
       const u = new SpeechSynthesisUtterance(text);
       u.lang = lang;
       u.rate = rate;
@@ -45,5 +48,11 @@
     });
   }
 
-  window.KidTTS = { speak, stop: () => synth && synth.cancel(), supported: !!synth };
+  // 멈추면 기다리던 쪽도 바로 끝난 것으로 처리한다 (기기에 따라 취소 신호가 안 오기도 함)
+  function stop() {
+    if (synth) synth.cancel();
+    if (finishCurrent) finishCurrent();
+  }
+
+  window.KidTTS = { speak, stop, supported: !!synth };
 })();

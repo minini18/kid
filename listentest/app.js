@@ -12,7 +12,7 @@ let pool = {};   // 질문 종류별 정답 모음 (오답 보기 만들 때 사
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const noDot = (s) => s.replace(/[.。]\s*$/, '');
-const settings = () => ({ rate: 0.85, choices: 4, daily: 1, showText: false, shuffleQ: true, unlockAll: false, ...store.get('settings', {}) });
+const settings = () => ({ rate: 0.85, choices: 4, daily: 1, showText: false, shuffleQ: true, shuffleS: true, unlockAll: false, ...store.get('settings', {}) });
 
 /* 하루에 새로 열 수 있는 레벨 수 (설정 daily: 0이면 제한 없음)
  * 레벨을 처음 끝낸 날을 기록해 두고, 오늘 끝낸 레벨이 daily개가 되면 다음 레벨은 내일 열린다.
@@ -197,6 +197,23 @@ function clearStoryRecs(lvNo) {
   const all = store.get('stories', {});
   delete all[lvNo];
   store.set('stories', all);
+  const orders = store.get('storyOrder', {});
+  delete orders[lvNo]; // 처음부터 다시 하면 이야기 순서도 새로 섞는다
+  store.set('storyOrder', orders);
+}
+/* 레벨 안의 이야기 순서: 버튼 "이야기 N"이 몇 번째 이야기를 틀지.
+ * 섞기를 켜면 레벨마다 한 번 섞어 저장해 두고, 처음부터 다시 할 때 새로 섞는다. */
+function storyOrder(lvIdx) {
+  const lv = levels[lvIdx];
+  const plain = lv.stories.map((_, i) => i);
+  if (!settings().shuffleS) return plain;
+  const orders = store.get('storyOrder', {});
+  const o = orders[lv.no];
+  const valid = Array.isArray(o) && o.length === plain.length && plain.every((i) => o.includes(i));
+  if (valid) return o;
+  orders[lv.no] = shuffle(plain);
+  store.set('storyOrder', orders);
+  return orders[lv.no];
 }
 const allStoriesDone = (lvIdx) => levels[lvIdx].stories.every((_, si) => storyRecs(levels[lvIdx].no)[si]);
 
@@ -213,14 +230,14 @@ function showStoryPicker(lvIdx) {
   const recs = storyRecs(lv.no);
   const done = lv.stories.filter((_, si) => recs[si]).length;
   let nextMarked = false;
-  const btns = lv.stories.map((st, si) => {
+  const btns = storyOrder(lvIdx).map((si, pos) => {
     const r = recs[si];
     let cls = 'story-btn';
     if (r) cls += ' done';
     if (!r && !nextMarked) { cls += ' next'; nextMarked = true; }
-    return `<button class="${cls}" data-si="${si}">
+    return `<button class="${cls}" data-si="${si}" data-pos="${pos}">
       <div class="ic">${r ? '✅' : '🎧'}</div>
-      <div class="num">이야기 ${si + 1}</div>
+      <div class="num">이야기 ${pos + 1}</div>
       <div class="sc">${r ? `${r.first} / ${r.total}` : '&nbsp;'}</div>
     </button>`;
   }).join('');
@@ -238,7 +255,7 @@ function showStoryPicker(lvIdx) {
       ${done ? '<button class="btn ghost" id="reset">🔁 처음부터 다시</button>' : ''}
     </div>`;
 
-  $app.querySelectorAll('.story-btn').forEach((b) => b.onclick = () => startStory(+b.dataset.si));
+  $app.querySelectorAll('.story-btn').forEach((b) => b.onclick = () => startStory(+b.dataset.si, +b.dataset.pos));
   $app.querySelector('#back').onclick = showHome;
   if (all) $app.querySelector('#result').onclick = () => showResult(lvIdx, false);
   if (done) $app.querySelector('#reset').onclick = () => {
@@ -246,10 +263,10 @@ function showStoryPicker(lvIdx) {
   };
 }
 
-function startStory(si) {
+function startStory(si, pos = si) {
   const st = levels[run.lvIdx].stories[si];
   const order = st.qs.map((_, i) => i);
-  run = { lvIdx: run.lvIdx, si, qi: 0, order: settings().shuffleQ ? shuffle(order) : order, firstTry: 0, total: st.qs.length, tries: 0, missed: new Set() };
+  run = { lvIdx: run.lvIdx, si, pos, qi: 0, order: settings().shuffleQ ? shuffle(order) : order, firstTry: 0, total: st.qs.length, tries: 0, missed: new Set() };
   showListen();
 }
 
@@ -261,7 +278,7 @@ function topBar() {
   const pct = Math.round((run.qi / run.total) * 100);
   return `
     <div class="top">
-      <span class="title">레벨 ${lv.no} · 이야기 ${run.si + 1}</span>
+      <span class="title">레벨 ${lv.no} · 이야기 ${run.pos + 1}</span>
       <button class="icon-btn" id="quit">✕</button>
     </div>
     <div class="bar"><i style="width:${pct}%"></i></div>`;
@@ -469,6 +486,7 @@ function showSettings() {
       <div class="row"><div>하루에 새로 열 레벨<small>오늘 끝낸 새 레벨 ${newToday(progress())}개</small></div>${seg('daily', [[1, '1개'], [2, '2개'], [0, '제한 없음']])}</div>
       <div class="row"><div>오늘 한 레벨 더<small>다음 레벨을 오늘 바로 열어요</small></div><button class="btn ghost" id="again">🔓 열기</button></div>
       <div class="row"><div>보기 개수<small>질문마다 고를 답의 개수</small></div>${seg('choices', [[3, '3개'], [4, '4개'], [5, '5개']])}</div>
+      <div class="row"><div>이야기 순서 섞기<small>레벨 안 이야기 1~5의 순서를 섞어요</small></div>${seg('shuffleS', [[false, '끄기'], [true, '켜기']])}</div>
       <div class="row"><div>질문 순서 섞기<small>이야기마다 질문이 나오는 순서를 바꿔요</small></div>${seg('shuffleQ', [[false, '끄기'], [true, '켜기']])}</div>
       <div class="row"><div>이야기 글자 보기<small>듣기 화면에 이야기를 글로도 보여줘요</small></div>${seg('showText', [[false, '끄기'], [true, '켜기']])}</div>
       <div class="row"><div>모든 레벨 열기<small>앞 레벨을 안 해도 고를 수 있어요</small></div>${seg('unlockAll', [[false, '끄기'], [true, '켜기']])}</div>
