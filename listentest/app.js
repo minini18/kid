@@ -23,7 +23,9 @@ function today() {
 }
 const bonusToday = () => { const b = store.get('bonus', {}); return b.date === today() ? b.n : 0; };
 const addBonus = () => store.set('bonus', { date: today(), n: bonusToday() + 1 });
-const newToday = (prog) => Object.values(prog).filter((p) => p.first === today()).length;
+/* 레벨 통과 = 모든 질문을 한 번에 맞힘. 통과해야 다음 레벨이 열린다. (cleared 표시가 없던 예전 기록은 만점이면 통과로 본다) */
+const isCleared = (p) => !!p && (p.cleared !== undefined ? p.cleared : p.best >= p.total);
+const newToday = (prog) => Object.values(prog).filter((p) => isCleared(p) && p.first === today()).length;
 const saveSettings = (s) => store.set('settings', s);
 const progress = () => store.get('progress', {}); // { "1": { stars, best, total } }
 
@@ -138,7 +140,7 @@ function levelState(idx, prog) {
   const s = settings();
   if (idx === 0 || s.unlockAll || prog[levels[idx].no]) return 'open';
   const prev = prog[levels[idx - 1].no];
-  if (!prev) return 'locked';
+  if (!isCleared(prev)) return 'locked';
   if (prev.first !== today() || !s.daily) return 'open';
   return newToday(prog) < s.daily + bonusToday() ? 'open' : 'tomorrow';
 }
@@ -158,7 +160,7 @@ function showHome() {
     if (state === 'tomorrow') waitNo = lv.no;
     let cls = 'lv';
     if (!open) cls += ' locked';
-    else if (p) cls += ' done';
+    else if (isCleared(p)) cls += ' done';
     else if (!nextMarked) { cls += ' next'; nextMarked = true; }
     return `<button class="${cls}" data-i="${i}" ${open ? '' : 'disabled'}>
       <div class="num">${open ? lv.no : state === 'tomorrow' ? '🌙' : '🔒'}</div>
@@ -457,12 +459,20 @@ function showResult(lvIdx) {
   const first = recs.reduce((n, r) => n + r.first, 0);
   const total = recs.reduce((n, r) => n + r.total, 0);
   const ratio = first / total;
-  const stars = ratio >= 0.9 ? 3 : ratio >= 0.7 ? 2 : 1;
+  const perfect = first === total;
+  const stars = perfect ? 3 : ratio >= 0.8 ? 2 : 1; // 별 3개는 모두 맞혔을 때만
 
   if (fresh) {
     const prog = progress();
     const old = prog[lv.no];
-    prog[lv.no] = { stars, best: Math.max(first, old ? old.best || 0 : 0), total, first: (old && old.first) || today() };
+    const wasCleared = isCleared(old);
+    prog[lv.no] = {
+      stars,
+      best: Math.max(first, old ? old.best || 0 : 0),
+      total,
+      cleared: wasCleared || perfect,
+      first: wasCleared ? old.first : perfect ? today() : undefined, // 처음 통과한 날 (하루 제한에 씀)
+    };
     savedMap[lv.no] = true;
     store.set('resultSaved', savedMap);
     store.set('progress', prog);
@@ -473,21 +483,24 @@ function showResult(lvIdx) {
 
   const nextState = lvIdx < levels.length - 1 ? levelState(lvIdx + 1, progress()) : 'none';
   const hasNext = nextState === 'open';
-  const msg = stars === 3 ? '최고예요! 귀가 정말 좋아요! 👂✨' : stars === 2 ? '잘했어요! 조금만 더 하면 별 3개! 💪' : '끝까지 했어요! 다시 해 보면 더 잘할 수 있어요 🙂';
+  const isLast = lvIdx === levels.length - 1;
+  const msg = perfect
+    ? (isLast ? '모든 레벨을 통과했어요! 정말 대단해요! 🏆' : '모두 맞았어요! 귀가 정말 좋아요! 👂✨')
+    : `${total - first}문제를 놓쳤어요. <b>모두 맞혀야</b> 다음 레벨이 열려요! 다시 도전해요 💪`;
   $app.innerHTML = `
     <div class="result">
       <div class="stars-big">${starsHtml(stars)}</div>
-      <div class="score">레벨 ${lv.no} 완료!</div>
+      <div class="score">${perfect ? `레벨 ${lv.no} 통과! 🎉` : `레벨 ${lv.no} 끝!`}</div>
       <div>한 번에 맞힌 문제 <b>${first}</b> / ${total}</div>
       <p class="msg">${msg}</p>
       <div class="btns">
         ${hasNext ? `<button class="btn green" id="nextLv">다음 레벨 ▶</button>` : ''}
         ${nextState === 'tomorrow' ? `<div class="rest-banner">🌙 레벨 ${lv.no + 1}는 내일 열려요!</div>` : ''}
-        <button class="btn orange" id="retry">🔁 이 레벨 다시 하기</button>
+        <button class="btn ${perfect ? 'orange' : 'green'}" id="retry">🔁 이 레벨 다시 하기</button>
         <button class="btn ghost" id="home">레벨 목록</button>
       </div>
     </div>`;
-  if (fresh) { sfxClear(); say(stars === 3 ? '최고예요!' : '잘했어요!'); }
+  if (fresh) { if (perfect) sfxClear(); say(perfect ? '모두 맞았어요! 통과!' : '아깝다! 다시 도전해 봐요!'); }
   if (hasNext) $app.querySelector('#nextLv').onclick = () => startLevel(lvIdx + 1);
   $app.querySelector('#retry').onclick = () => { resetLevel(lv.no); showStoryPicker(lvIdx); };
   $app.querySelector('#home').onclick = showHome;
