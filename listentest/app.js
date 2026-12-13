@@ -200,6 +200,15 @@ function clearStoryRecs(lvNo) {
   const orders = store.get('storyOrder', {});
   delete orders[lvNo]; // 처음부터 다시 하면 이야기 순서도 새로 섞는다
   store.set('storyOrder', orders);
+  const saved = store.get('resultSaved', {});
+  delete saved[lvNo];
+  store.set('resultSaved', saved);
+}
+/* 처음부터 다시: 이야기 기록을 지우고 그 레벨의 별도 0으로 (다음 레벨이 열린 것은 그대로) */
+function resetLevel(lvNo) {
+  clearStoryRecs(lvNo);
+  const prog = progress();
+  if (prog[lvNo]) { prog[lvNo].stars = 0; store.set('progress', prog); }
 }
 /* 레벨 안의 이야기 순서: 버튼 "이야기 N"이 몇 번째 이야기를 틀지.
  * 섞기를 켜면 레벨마다 한 번 섞어 저장해 두고, 처음부터 다시 할 때 새로 섞는다. */
@@ -235,7 +244,7 @@ function showStoryPicker(lvIdx) {
     let cls = 'story-btn';
     if (r) cls += ' done';
     if (!r && !nextMarked) { cls += ' next'; nextMarked = true; }
-    return `<button class="${cls}" data-si="${si}" data-pos="${pos}">
+    return `<button class="${cls}" data-si="${si}" data-pos="${pos}" ${r ? 'disabled' : ''}>
       <div class="ic">${r ? '✅' : '🎧'}</div>
       <div class="num">이야기 ${pos + 1}</div>
       <div class="sc">${r ? `${r.first} / ${r.total}` : '&nbsp;'}</div>
@@ -246,7 +255,7 @@ function showStoryPicker(lvIdx) {
   $app.innerHTML = `
     <div class="top"><span class="title">레벨 ${lv.no}</span><button class="icon-btn" id="back">✕</button></div>
     <div class="hero small">
-      <h1>이야기를 골라요</h1>
+      <h1>${all ? '레벨을 다 했어요' : '이야기를 골라요'}</h1>
       <p>${all ? '다 했어요! 🎉' : `${lv.stories.length}개 중 ${done}개 했어요`}</p>
     </div>
     <div class="stories">${btns}</div>
@@ -255,18 +264,18 @@ function showStoryPicker(lvIdx) {
       ${done ? '<button class="btn ghost" id="reset">🔁 처음부터 다시</button>' : ''}
     </div>`;
 
-  $app.querySelectorAll('.story-btn').forEach((b) => b.onclick = () => startStory(+b.dataset.si, +b.dataset.pos));
+  $app.querySelectorAll('.story-btn:not(.done)').forEach((b) => b.onclick = () => startStory(+b.dataset.si, +b.dataset.pos));
   $app.querySelector('#back').onclick = showHome;
-  if (all) $app.querySelector('#result').onclick = () => showResult(lvIdx, false);
+  if (all) $app.querySelector('#result').onclick = () => showResult(lvIdx);
   if (done) $app.querySelector('#reset').onclick = () => {
-    if (confirm(`레벨 ${lv.no}의 이야기 기록을 지우고 처음부터 할까요?`)) { clearStoryRecs(lv.no); showStoryPicker(lvIdx); }
+    if (confirm(`레벨 ${lv.no}의 이야기 기록을 지우고 처음부터 할까요?`)) { resetLevel(lv.no); showStoryPicker(lvIdx); }
   };
 }
 
 function startStory(si, pos = si) {
   const st = levels[run.lvIdx].stories[si];
   const order = st.qs.map((_, i) => i);
-  run = { lvIdx: run.lvIdx, si, pos, qi: 0, order: settings().shuffleQ ? shuffle(order) : order, firstTry: 0, total: st.qs.length, tries: 0, missed: new Set() };
+  run = { lvIdx: run.lvIdx, si, pos, qi: 0, touched: false, saved: false, doneQ: new Set(), order: settings().shuffleQ ? shuffle(order) : order, firstTry: 0, total: st.qs.length, tries: 0, missed: new Set() };
   showListen();
 }
 
@@ -286,9 +295,20 @@ function topBar() {
 
 function bindQuit() {
   $app.querySelector('#quit').onclick = () => {
-    if (confirm('이야기 고르기로 돌아갈까요? 이 이야기는 저장되지 않아요.')) showStoryPicker(run.lvIdx);
+    const msg = run.touched ? '지금 그만하면 남은 질문은 틀린 것으로 기록돼요. 그만할까요?' : '이야기 고르기로 돌아갈까요?';
+    if (confirm(msg)) { commitPartial(); showStoryPicker(run.lvIdx); }
   };
 }
+
+/* 답을 하나라도 누른 뒤 나가면(✕, 앱 닫기) 그때까지의 결과로 저장한다.
+ * 다시 들어와서 처음부터 고쳐 푸는 것을 막기 위해서. 안 푼 질문은 틀린 것으로 센다. */
+function commitPartial() {
+  if (!run || run.si == null || !run.touched || run.saved) return;
+  curStory().qs.forEach((_, i) => { if (!run.doneQ.has(i)) run.missed.add(i); });
+  saveStoryRec(curLevel().no, run.si, { first: run.firstTry, total: run.total, missed: [...run.missed] });
+  run.saved = true;
+}
+window.addEventListener('pagehide', commitPartial);
 
 /* 1단계: 이야기 듣기 — 다 읽어 주면 자동으로 질문으로 넘어간다 */
 function showListen() {
@@ -353,12 +373,14 @@ function showQuestion() {
     btn.onclick = () => {
       KidTTS.stop();
       run.tries++;
+      run.touched = true;
       if (btn.dataset.a === qu.a) {
         btn.classList.add('right');
         btn.querySelector('.mark').textContent = '✓';
         box.classList.add('locked');
         sfxGood();
         if (run.tries === 1) run.firstTry++;
+        run.doneQ.add(qn);
         fb.className = 'feedback good';
         fb.textContent = run.tries === 1 ? pick(['딩동댕! 🎉', '맞았어요! 👏', '정답! ⭐', '잘했어요! 💯']) : '맞았어요! 👍';
         setTimeout(nextQuestion, 1100);
@@ -370,6 +392,7 @@ function showQuestion() {
         if (run.tries >= 2) {
           // 두 번 틀리면 정답을 보여 주고 넘어간다
           box.classList.add('locked');
+          run.doneQ.add(qn);
           const right = [...box.children].find((b) => b.dataset.a === qu.a);
           right.classList.add('right');
           right.querySelector('.mark').textContent = '✓';
@@ -400,7 +423,8 @@ function nextQuestion() {
 function showReview() {
   const st = curStory();
   const lv = curLevel();
-  saveStoryRec(lv.no, run.si, { first: run.firstTry, total: run.total, missed: [...run.missed] });
+  if (!run.saved) saveStoryRec(lv.no, run.si, { first: run.firstTry, total: run.total, missed: [...run.missed] });
+  run.saved = true;
   const all = allStoriesDone(run.lvIdx);
   $app.innerHTML = `
     ${topBar()}
@@ -419,14 +443,16 @@ function showReview() {
   $app.querySelector('#again').onclick = () => say(st.text);
   $app.querySelector('#next').onclick = () => {
     KidTTS.stop();
-    if (all) showResult(run.lvIdx, true);
+    if (all) showResult(run.lvIdx);
     else showStoryPicker(run.lvIdx);
   };
 }
 
 /* 4단계: 레벨 결과 (이야기 5개를 다 했을 때) */
-function showResult(lvIdx, fresh) {
+function showResult(lvIdx) {
   const lv = levels[lvIdx];
+  const savedMap = store.get('resultSaved', {});
+  const fresh = !savedMap[lv.no];
   const recs = Object.values(storyRecs(lv.no));
   const first = recs.reduce((n, r) => n + r.first, 0);
   const total = recs.reduce((n, r) => n + r.total, 0);
@@ -436,7 +462,9 @@ function showResult(lvIdx, fresh) {
   if (fresh) {
     const prog = progress();
     const old = prog[lv.no];
-    prog[lv.no] = { stars: Math.max(stars, old ? old.stars : 0), best: Math.max(first, old ? old.best : 0), total, first: (old && old.first) || today() };
+    prog[lv.no] = { stars, best: Math.max(first, old ? old.best || 0 : 0), total, first: (old && old.first) || today() };
+    savedMap[lv.no] = true;
+    store.set('resultSaved', savedMap);
     store.set('progress', prog);
     const hist = store.get('history', []);
     hist.unshift({ date: new Date().toISOString(), level: lv.no, score: first, total, stars });
@@ -461,7 +489,7 @@ function showResult(lvIdx, fresh) {
     </div>`;
   if (fresh) { sfxClear(); say(stars === 3 ? '최고예요!' : '잘했어요!'); }
   if (hasNext) $app.querySelector('#nextLv').onclick = () => startLevel(lvIdx + 1);
-  $app.querySelector('#retry').onclick = () => { clearStoryRecs(lv.no); showStoryPicker(lvIdx); };
+  $app.querySelector('#retry').onclick = () => { resetLevel(lv.no); showStoryPicker(lvIdx); };
   $app.querySelector('#home').onclick = showHome;
 }
 

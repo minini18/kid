@@ -272,3 +272,4 @@ body.busy .qcard .say { opacity: 1; }
 /* ✕(그만하기)는 읽는 중에도 누를 수 있다 */
 body.busy #quit,
 body.busy #back { pointer-events: auto; opacity: 1; }
+.story-btn.done { cursor: default; }
