@@ -154,12 +154,73 @@ function showHome() {
   $app.querySelector('#set').onclick = showSettings;
 }
 
-/* ---------- 레벨 진행 ---------- */
+/* ---------- 레벨 진행 ----------
+ * 레벨 → 이야기 고르기(1~5) → 듣기 → 질문 → 다시 보기 → 이야기 고르기 …
+ * 이야기마다 결과를 기기에 저장해서 여러 번에 나눠 해도 된다. 5개를 다 하면 레벨 결과. */
 let run = null; // { lvIdx, si, qi, firstTry, total, tries, missed:Set }
 
+const storyRecs = (lvNo) => (store.get('stories', {})[lvNo] || {});
+function saveStoryRec(lvNo, si, rec) {
+  const all = store.get('stories', {});
+  all[lvNo] = { ...(all[lvNo] || {}), [si]: rec };
+  store.set('stories', all);
+}
+function clearStoryRecs(lvNo) {
+  const all = store.get('stories', {});
+  delete all[lvNo];
+  store.set('stories', all);
+}
+const allStoriesDone = (lvIdx) => levels[lvIdx].stories.every((_, si) => storyRecs(levels[lvIdx].no)[si]);
+
 function startLevel(i) {
-  const lv = levels[i];
-  run = { lvIdx: i, si: 0, qi: 0, firstTry: 0, total: lv.stories.reduce((n, s) => n + s.qs.length, 0), tries: 0, missed: new Set() };
+  showStoryPicker(i);
+}
+
+/* 이야기 고르기: 내용은 보이지 않고 번호 버튼만 */
+function showStoryPicker(lvIdx) {
+  KidTTS.stop();
+  listenToken = null;
+  run = { lvIdx };
+  const lv = levels[lvIdx];
+  const recs = storyRecs(lv.no);
+  const done = lv.stories.filter((_, si) => recs[si]).length;
+  let nextMarked = false;
+  const btns = lv.stories.map((st, si) => {
+    const r = recs[si];
+    let cls = 'story-btn';
+    if (r) cls += ' done';
+    else if (!nextMarked) { cls += ' next'; nextMarked = true; }
+    return `<button class="${cls}" data-si="${si}">
+      <div class="ic">${r ? '✅' : '🎧'}</div>
+      <div class="num">이야기 ${si + 1}</div>
+      <div class="sc">${r ? `${r.first} / ${r.total}` : '&nbsp;'}</div>
+    </button>`;
+  }).join('');
+  const all = done === lv.stories.length;
+
+  $app.innerHTML = `
+    <div class="top"><span class="title">레벨 ${lv.no}</span><button class="icon-btn" id="back">✕</button></div>
+    <div class="hero small">
+      <h1>이야기를 골라요</h1>
+      <p>${all ? '다 했어요! 🎉' : `${lv.stories.length}개 중 ${done}개 했어요`}</p>
+    </div>
+    <div class="stories">${btns}</div>
+    <div class="center picker-foot">
+      ${all ? '<button class="btn green" id="result">결과 보기 🏆</button>' : ''}
+      ${done ? '<button class="btn ghost" id="reset">🔁 처음부터 다시</button>' : ''}
+    </div>`;
+
+  $app.querySelectorAll('.story-btn').forEach((b) => b.onclick = () => startStory(+b.dataset.si));
+  $app.querySelector('#back').onclick = showHome;
+  if (all) $app.querySelector('#result').onclick = () => showResult(lvIdx, false);
+  if (done) $app.querySelector('#reset').onclick = () => {
+    if (confirm(`레벨 ${lv.no}의 이야기 기록을 지우고 처음부터 할까요?`)) { clearStoryRecs(lv.no); showStoryPicker(lvIdx); }
+  };
+}
+
+function startStory(si) {
+  const st = levels[run.lvIdx].stories[si];
+  run = { lvIdx: run.lvIdx, si, qi: 0, firstTry: 0, total: st.qs.length, tries: 0, missed: new Set() };
   showListen();
 }
 
@@ -168,11 +229,10 @@ const curStory = () => curLevel().stories[run.si];
 
 function topBar() {
   const lv = curLevel();
-  const done = lv.stories.slice(0, run.si).reduce((n, s) => n + s.qs.length, 0) + run.qi;
-  const pct = Math.round((done / run.total) * 100);
+  const pct = Math.round((run.qi / run.total) * 100);
   return `
     <div class="top">
-      <span class="title">레벨 ${lv.no} · 이야기 ${run.si + 1}/${lv.stories.length}</span>
+      <span class="title">레벨 ${lv.no} · 이야기 ${run.si + 1}</span>
       <button class="icon-btn" id="quit">✕</button>
     </div>
     <div class="bar"><i style="width:${pct}%"></i></div>`;
@@ -180,7 +240,7 @@ function topBar() {
 
 function bindQuit() {
   $app.querySelector('#quit').onclick = () => {
-    if (confirm('그만할까요? 지금까지 한 것은 저장되지 않아요.')) { listenToken = null; showHome(); }
+    if (confirm('이야기 고르기로 돌아갈까요? 이 이야기는 저장되지 않아요.')) showStoryPicker(run.lvIdx);
   };
 }
 
@@ -210,7 +270,7 @@ function showListen() {
     setTimeout(() => { if (listenToken === token) { listenToken = null; run.qi = 0; showQuestion(); } }, 700);
   };
   play.onclick = doPlay; // 소리가 안 나왔으면 눌러서 다시 듣기
-  doPlay(); // 레벨/다음 이야기 버튼을 누른 직후라 바로 읽어 줄 수 있다
+  doPlay(); // 이야기 버튼을 누른 직후라 바로 읽어 줄 수 있다
 }
 let listenToken = null;
 
@@ -259,7 +319,7 @@ function showQuestion() {
         btn.classList.add('wrong');
         btn.querySelector('.mark').textContent = '✗';
         sfxBad();
-        run.missed.add(`${run.si}:${run.qi}`);
+        run.missed.add(run.qi);
         if (run.tries >= 2) {
           // 두 번 틀리면 정답을 보여 주고 넘어간다
           box.classList.add('locked');
@@ -289,71 +349,70 @@ function nextQuestion() {
   else showReview();
 }
 
-/* 3단계: 이야기 정리 (글로 다시 보기) */
+/* 3단계: 이야기 정리 (글로 다시 보기) — 여기서 이 이야기 결과를 저장한다 */
 function showReview() {
   const st = curStory();
-  const last = run.si === curLevel().stories.length - 1;
-  run.qi = st.qs.length; // 진행 막대를 이 이야기 끝까지 채운다
+  const lv = curLevel();
+  saveStoryRec(lv.no, run.si, { first: run.firstTry, total: run.total, missed: [...run.missed] });
+  const all = allStoriesDone(run.lvIdx);
   $app.innerHTML = `
     ${topBar()}
     <div class="review">
       <h2>📖 이야기 다시 보기</h2>
       <div class="story-text">${esc(st.text)}</div>
       <ul>
-        ${st.qs.map((qu, i) => `<li class="${run.missed.has(`${run.si}:${i}`) ? 'miss' : ''}">${esc(qu.q)}<br>→ <b>${esc(qu.a)}</b></li>`).join('')}
+        ${st.qs.map((qu, i) => `<li class="${run.missed.has(i) ? 'miss' : ''}">${esc(qu.q)}<br>→ <b>${esc(qu.a)}</b></li>`).join('')}
       </ul>
       <div class="center">
         <button class="btn ghost" id="again">🔊 다시 듣기</button>
-        <button class="btn orange" id="next">${last ? '결과 보기 🏆' : '다음 이야기 ▶'}</button>
+        <button class="btn orange" id="next">${all ? '결과 보기 🏆' : '다른 이야기 고르기 ▶'}</button>
       </div>
     </div>`;
-  bindQuit();
+  $app.querySelector('#quit').onclick = () => showStoryPicker(run.lvIdx); // 이미 저장됐으니 바로 돌아간다
   $app.querySelector('#again').onclick = () => say(st.text);
   $app.querySelector('#next').onclick = () => {
     KidTTS.stop();
-    if (last) return showResult();
-    run.si++;
-    run.qi = 0;
-    showListen();
+    if (all) showResult(run.lvIdx, true);
+    else showStoryPicker(run.lvIdx);
   };
 }
 
-/* 4단계: 결과 */
-function showResult() {
-  const lv = curLevel();
-  const ratio = run.firstTry / run.total;
+/* 4단계: 레벨 결과 (이야기 5개를 다 했을 때) */
+function showResult(lvIdx, fresh) {
+  const lv = levels[lvIdx];
+  const recs = Object.values(storyRecs(lv.no));
+  const first = recs.reduce((n, r) => n + r.first, 0);
+  const total = recs.reduce((n, r) => n + r.total, 0);
+  const ratio = first / total;
   const stars = ratio >= 0.9 ? 3 : ratio >= 0.7 ? 2 : 1;
 
-  const prog = progress();
-  const old = prog[lv.no];
-  prog[lv.no] = {
-    stars: Math.max(stars, old ? old.stars : 0),
-    best: Math.max(run.firstTry, old ? old.best : 0),
-    total: run.total,
-  };
-  store.set('progress', prog);
-  const hist = store.get('history', []);
-  hist.unshift({ date: new Date().toISOString(), level: lv.no, score: run.firstTry, total: run.total, stars });
-  store.set('history', hist.slice(0, 200));
+  if (fresh) {
+    const prog = progress();
+    const old = prog[lv.no];
+    prog[lv.no] = { stars: Math.max(stars, old ? old.stars : 0), best: Math.max(first, old ? old.best : 0), total };
+    store.set('progress', prog);
+    const hist = store.get('history', []);
+    hist.unshift({ date: new Date().toISOString(), level: lv.no, score: first, total, stars });
+    store.set('history', hist.slice(0, 200));
+  }
 
-  const hasNext = run.lvIdx < levels.length - 1;
+  const hasNext = lvIdx < levels.length - 1;
   const msg = stars === 3 ? '최고예요! 귀가 정말 좋아요! 👂✨' : stars === 2 ? '잘했어요! 조금만 더 하면 별 3개! 💪' : '끝까지 했어요! 다시 해 보면 더 잘할 수 있어요 🙂';
   $app.innerHTML = `
     <div class="result">
       <div class="stars-big">${starsHtml(stars)}</div>
       <div class="score">레벨 ${lv.no} 완료!</div>
-      <div>한 번에 맞힌 문제 <b>${run.firstTry}</b> / ${run.total}</div>
+      <div>한 번에 맞힌 문제 <b>${first}</b> / ${total}</div>
       <p class="msg">${msg}</p>
       <div class="btns">
         ${hasNext ? `<button class="btn green" id="nextLv">다음 레벨 ▶</button>` : ''}
-        <button class="btn orange" id="retry">🔁 다시 하기</button>
+        <button class="btn orange" id="retry">🔁 이 레벨 다시 하기</button>
         <button class="btn ghost" id="home">레벨 목록</button>
       </div>
     </div>`;
-  sfxClear();
-  say(stars === 3 ? '최고예요!' : '잘했어요!');
-  if (hasNext) $app.querySelector('#nextLv').onclick = () => startLevel(run.lvIdx + 1);
-  $app.querySelector('#retry').onclick = () => startLevel(run.lvIdx);
+  if (fresh) { sfxClear(); say(stars === 3 ? '최고예요!' : '잘했어요!'); }
+  if (hasNext) $app.querySelector('#nextLv').onclick = () => startLevel(lvIdx + 1);
+  $app.querySelector('#retry').onclick = () => { clearStoryRecs(lv.no); showStoryPicker(lvIdx); };
   $app.querySelector('#home').onclick = showHome;
 }
 
@@ -382,7 +441,7 @@ function showSettings() {
   });
   $app.querySelector('#test').onclick = () => say('민수는 토요일마다 할머니 댁에 갑니다.');
   $app.querySelector('#reset').onclick = () => {
-    if (confirm('별과 레벨 기록을 모두 지울까요?')) { store.remove('progress'); store.remove('history'); showHome(); }
+    if (confirm('별과 레벨 기록을 모두 지울까요?')) { store.remove('progress'); store.remove('history'); store.remove('stories'); showHome(); }
   };
   $app.querySelector('#back').onclick = showHome;
 }

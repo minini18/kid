@@ -216,3 +216,32 @@
   cursor: pointer;
 }
 .seg button.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+
+/* ===== 이야기 고르기 ===== */
+.hero.small { margin: 0 0 20px; }
+.hero.small h1 { margin: 0 0 4px; }
+.stories {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 14px;
+}
+.story-btn {
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  border-bottom: 6px solid var(--primary);
+  padding: 20px 8px 14px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: center;
+}
+.story-btn:active { transform: scale(0.96); }
+.story-btn .ic { font-size: 44px; line-height: 1; }
+.story-btn .num { font-size: 1.15rem; font-weight: 800; margin-top: 10px; }
+.story-btn .sc { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+.story-btn.done { border-bottom-color: var(--good); background: #f2fbf6; }
+.story-btn.done .sc { color: var(--good); font-weight: 700; }
+.story-btn.next { animation: bob 1.6s ease-in-out infinite; }
+.picker-foot { margin-top: 26px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
