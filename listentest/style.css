@@ -245,3 +245,16 @@
 .story-btn.done .sc { color: var(--good); font-weight: 700; }
 .story-btn.next { animation: bob 1.6s ease-in-out infinite; }
 .picker-foot { margin-top: 26px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* ===== 하루 제한 ===== */
+.rest-banner {
+  background: #2f3a66;
+  color: #fff;
+  border-radius: 16px;
+  padding: 14px 16px;
+  text-align: center;
+  font-weight: 800;
+  margin: 12px 0 18px;
+}
+.story-btn.rest { opacity: 0.55; cursor: default; }
+.story-btn.rest.done { opacity: 0.8; }
