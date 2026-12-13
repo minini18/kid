@@ -35,6 +35,8 @@ h1, h2, h3 { margin: 0; }
 /* ---------- top bar ---------- */
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 16px; }
 .top h1 { font-size: 26px; }
+.home-btn { flex: none; display: grid; place-items: center; text-decoration: none; }
+.top .home-btn + h1 { flex: 1; }
 .top h2 { font-size: 22px; flex: 1; }
 .stars { background: #fff7e6; color: #a86a00; font-weight: 700; padding: 6px 14px; border-radius: 999px; white-space: nowrap; }
 .back { width: 44px; height: 44px; border-radius: 50%; background: var(--card); font-size: 22px; box-shadow: 0 1px 0 var(--line); }

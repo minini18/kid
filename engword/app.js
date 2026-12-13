@@ -370,6 +370,7 @@ function renderHome() {
 
   $app.innerHTML = `
     <header class="top">
+      <a class="back home-btn" href="../" aria-label="공부방으로">🏠</a>
       <h1>🚀 영어 단어 탐험대</h1>
       <div class="stars">⭐ ${store.get('stars', 0)}</div>
     </header>
