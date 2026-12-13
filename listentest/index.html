@@ -2,15 +2,20 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>듣기 시험</title>
-  <link rel="stylesheet" href="../shared/style.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="theme-color" content="#fff4e6" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>듣고 대답하기</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎧</text></svg>" />
+  <!-- 앱을 고칠 때마다 ?v= 숫자를 올리면 브라우저가 새 파일을 받아요 -->
+  <link rel="stylesheet" href="../shared/style.css?v=1" />
+  <link rel="stylesheet" href="style.css?v=1" />
 </head>
 <body>
-  <a class="home-link" href="../" aria-label="처음으로">🏠</a>
-  <main class="wrap" style="text-align:center">
-    <h1>🎧 듣기 시험</h1>
-    <p>곧 만들어질 거예요!</p>
-  </main>
+  <a class="home-link" href="../" aria-label="공부방으로">🏠</a>
+  <main id="app" class="wrap"><p class="loading">불러오는 중… 🎧</p></main>
+  <script src="../shared/tts.js?v=1"></script>
+  <script src="../shared/storage.js?v=1"></script>
+  <script src="app.js?v=1"></script>
 </body>
 </html>

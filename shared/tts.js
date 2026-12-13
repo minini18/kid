@@ -30,14 +30,17 @@
     const { lang = "en-US", rate = 0.9, pitch = 1 } = opts;
     synth.cancel();
     return new Promise((resolve) => {
+      // 기기에 따라 끝났다는 신호가 안 올 때가 있어서, 충분한 시간이 지나면 끝난 것으로 본다
+      const timer = setTimeout(resolve, Math.max(3000, (text.length * 300) / rate));
+      const done = () => { clearTimeout(timer); resolve(); };
       const u = new SpeechSynthesisUtterance(text);
       u.lang = lang;
       u.rate = rate;
       u.pitch = pitch;
       const v = pickVoice(lang);
       if (v) u.voice = v;
-      u.onend = resolve;
-      u.onerror = resolve;
+      u.onend = done;
+      u.onerror = done;
       synth.speak(u);
     });
   }

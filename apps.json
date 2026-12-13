@@ -9,11 +9,10 @@
   },
   {
     "id": "listentest",
-    "name": "듣기 시험",
-    "desc": "듣고 맞히기",
+    "name": "듣고 대답하기",
+    "desc": "이야기 듣고 답 고르기",
     "icon": "🎧",
     "path": "listentest/",
-    "color": "#ff9f43",
-    "soon": true
+    "color": "#ff9f43"
   }
 ]
