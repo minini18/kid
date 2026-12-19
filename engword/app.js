@@ -529,7 +529,7 @@ function startQuiz(words, modes, n, label, back = renderHome) {
   modes = [].concat(modes);
   quiz = {
     modes, label, back, source: words,
-    items: shuffle(words).slice(0, n),
+    items: shuffle(pickDistinct(shuffle(words), n)),   // 비슷한 단어는 한 게임에 한 번만
     modeList: spreadModes(modes, n),
     i: 0, correct: 0, combo: 0, maxCombo: 0, wrongs: [],
   };
@@ -537,16 +537,12 @@ function startQuiz(words, modes, n, label, back = renderHome) {
 }
 
 function makeOptions(w, field) {
-  const all = state.rounds.flatMap(r => r.words);
-  const base = quiz.source.length >= 4 ? quiz.source : all;
-  const shown = new Set([field === 'en' ? w.en.toLowerCase() : koText(w)]);
   const others = [];
-  for (const o of shuffle(base)) {
-    const key = field === 'en' ? o.en.toLowerCase() : koText(o);
-    if (shown.has(key)) continue;
-    // 뜻이 겹치는 단어(예: good 기쁜 / glad 기쁜)는 헷갈리니 보기에서 뺀다
-    if (o.ko.some(k => w.ko.includes(k))) continue;
-    shown.add(key); others.push(o);
+  // 고른 Day에서 먼저 찾고, 모자라면 다른 Day에서 채운다
+  for (const o of [...shuffle(quiz.source), ...shuffle(state.rounds.flatMap(r => r.words))]) {
+    // 뜻이 비슷한 단어(예: good 기쁜 / glad 기쁜)는 헷갈리니 보기에서 뺀다
+    if ([w, ...others].some(x => isSimilar(x, o))) continue;
+    others.push(o);
     if (others.length === 3) break;
   }
   return shuffle([w, ...others]).map(o => ({ label: field === 'en' ? o.en : koText(o), ok: o === w }));
@@ -628,10 +624,12 @@ function renderQ() {
       if (q.locked) return;
       const v = norm(inp.value);
       if (!v) return toast('단어를 써 주세요');
-      const ok = v === norm(w.en);
+      const exact = v === norm(w.en);
+      const same = exact ? null : findSameMeaning(w, en => norm(en) === v);
+      const ok = exact || !!same;
       inp.classList.add(ok ? 'good' : 'bad');
       inp.disabled = true;
-      answer(ok, ok ? '' : `내가 쓴 답: ${esc(inp.value)}`);
+      answer(ok, ok ? '' : `내가 쓴 답: ${esc(inp.value)}`, same);
     };
     $app.querySelector('#skip').onclick = () => { if (!q.locked) { inp.disabled = true; answer(false); } };
   }
@@ -649,6 +647,10 @@ const optsHtml = opts => `<div class="options">${opts.map((o, k) => `<button cla
 function stopListening() {
   if (recog) { try { recog.abort(); } catch {} recog = null; }
 }
+
+/* 뜻이 같아서 정답으로 인정할 다른 단어를 찾는다 (예: 문제는 glad, 아이 답은 happy) */
+const findSameMeaning = (w, matches) =>
+  state.rounds.flatMap(r => r.words).find(o => isSameMeaning(w, o) && matches(o.en));
 
 function heardMatches(alts, target) {
   const t = norm(target);
@@ -675,9 +677,11 @@ function listenOnce(w) {
   recog.onresult = e => {
     got = true;
     const alts = Array.from(e.results[0]).map(a => a.transcript);
-    if (heardMatches(alts, w.en)) {
+    const exact = heardMatches(alts, w.en);
+    const same = exact ? null : findSameMeaning(w, en => heardMatches(alts, en));
+    if (exact || same) {
       heard.innerHTML = `들린 말: <b>${esc(alts[0])}</b>`;
-      answer(true);
+      answer(true, '', same);
     } else {
       q.tries -= 1;
       heard.innerHTML = `들린 말: <b>${esc(alts[0] || '?')}</b>`;
@@ -700,7 +704,7 @@ function listenOnce(w) {
 }
 
 /* ---------- 채점 ---------- */
-function answer(ok, extra = '') {
+function answer(ok, extra = '', same = null) {   // same: 정답으로 인정한 비슷한 단어
   const q = quiz, w = q.items[q.i];
   if (q.locked) return;
   q.locked = true;
@@ -711,9 +715,11 @@ function answer(ok, extra = '') {
     markRight(w);
     const cheers = ['정답! 🎉', '최고예요! 👍', '완벽해요! ✨', '잘했어요! 😄', '대단해요! 🌟'];
     fb.className = 'fb good show';
-    fb.innerHTML = cheers[Math.floor(Math.random() * cheers.length)];
+    fb.innerHTML = same
+      ? `${esc(same.en)}도 맞아요! 👍<div class="ans">이 단어는 ${esc(w.en)} <small>${esc(koText(w))}</small></div>`
+      : cheers[Math.floor(Math.random() * cheers.length)];
     if (q.mode !== 'en2ko' && q.mode !== 'listen') speak(w.en);
-    setTimeout(nextQ, 1200);
+    setTimeout(nextQ, same ? 3000 : 1200);
   } else {
     q.combo = 0;
     q.wrongs.push(w);
